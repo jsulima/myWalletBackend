@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../utils/db';
 import { z } from 'zod';
 import { AuthRequest } from '../middlewares/authMiddleware';
+import { getJwtSecret } from '../utils/jwt';
 
 const registerSchema = z.object({
   email: z.string().email(),
@@ -26,7 +27,7 @@ export const register = async (req: Request, res: Response) => {
       data: { email, passwordHash, name },
     });
 
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET || 'secret', {
+    const token = jwt.sign({ userId: user.id }, getJwtSecret(), {
       expiresIn: '7d',
     });
 
@@ -62,7 +63,7 @@ export const login = async (req: Request, res: Response) => {
       return;
     }
 
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET || 'secret', {
+    const token = jwt.sign({ userId: user.id }, getJwtSecret(), {
       expiresIn: '7d',
     });
 

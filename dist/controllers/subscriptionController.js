@@ -64,6 +64,18 @@ exports.getSubscriptions = getSubscriptions;
 const createSubscription = async (req, res) => {
     try {
         const data = subscriptionSchema.parse(req.body);
+        // Ownership checks must happen before any balance is touched. Without them
+        // a known wallet/category UUID from another user could be charged here.
+        const wallet = await db_1.prisma.wallet.findUnique({ where: { id: data.walletId } });
+        if (!wallet || wallet.userId !== req.userId) {
+            return res.status(403).json({ error: 'Access denied to this wallet' });
+        }
+        if (data.categoryId) {
+            const category = await db_1.prisma.category.findUnique({ where: { id: data.categoryId } });
+            if (!category || (category.userId !== req.userId && category.userId !== null)) {
+                return res.status(403).json({ error: 'Access denied to this category' });
+            }
+        }
         const startDate = data.startDate ? new Date(data.startDate) : new Date();
         // Calculate Next Payment Date
         const nextPaymentDate = calculateNextPaymentDate(startDate, data.frequency || client_1.SubscriptionFrequency.MONTHLY);
@@ -140,6 +152,18 @@ const updateSubscription = async (req, res) => {
         const existing = await db_1.prisma.subscription.findUnique({ where: { id } });
         if (!existing || existing.userId !== req.userId)
             return res.status(404).json({ error: 'Not found' });
+        if (data.walletId && data.walletId !== existing.walletId) {
+            const wallet = await db_1.prisma.wallet.findUnique({ where: { id: data.walletId } });
+            if (!wallet || wallet.userId !== req.userId) {
+                return res.status(403).json({ error: 'Access denied to this wallet' });
+            }
+        }
+        if (data.categoryId && data.categoryId !== existing.categoryId) {
+            const category = await db_1.prisma.category.findUnique({ where: { id: data.categoryId } });
+            if (!category || (category.userId !== req.userId && category.userId !== null)) {
+                return res.status(403).json({ error: 'Access denied to this category' });
+            }
+        }
         let nextPaymentDate = existing.nextPaymentDate;
         // 1. If manual nextPaymentDate provided, prioritize it
         if (data.nextPaymentDate) {
@@ -194,6 +218,8 @@ const paySubscription = async (req, res) => {
         });
         if (!subscription || subscription.userId !== req.userId)
             return res.status(404).json({ error: 'Not found' });
+        if (!subscription.wallet || subscription.wallet.userId !== req.userId)
+            return res.status(403).json({ error: 'Access denied to this wallet' });
         if (subscription.status !== client_1.SubscriptionStatus.ACTIVE)
             return res.status(400).json({ error: 'Subscription is not active' });
         const result = await db_1.prisma.$transaction(async (tx) => {

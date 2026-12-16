@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.authenticate = void 0;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
+const jwt_1 = require("../utils/jwt");
 const authenticate = (req, res, next) => {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -13,8 +14,7 @@ const authenticate = (req, res, next) => {
     }
     const token = authHeader.split(' ')[1];
     try {
-        const secret = process.env.JWT_SECRET || 'fallback_secret';
-        const decoded = jsonwebtoken_1.default.verify(token, secret);
+        const decoded = jsonwebtoken_1.default.verify(token, (0, jwt_1.getJwtSecret)());
         req.userId = decoded.userId;
         next();
     }

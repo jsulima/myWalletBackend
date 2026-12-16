@@ -203,6 +203,8 @@ const payCredit = async (req, res) => {
             res.status(400).json({ error: error.issues });
         }
         else {
+            console.error('Pay Credit Error:', error);
+            res.status(500).json({ error: 'Failed to process credit payment' });
         }
     }
 };

@@ -42,6 +42,22 @@ export const getBudgets = async (req: AuthRequest, res: Response) => {
 export const createBudget = async (req: AuthRequest, res: Response) => {
   try {
     const data = budgetSchema.parse(req.body);
+
+    // System categories (userId === null) are shared; everything else must belong to the user.
+    const category = await prisma.category.findUnique({ where: { id: data.categoryId } });
+    if (!category || (category.userId !== null && category.userId !== req.userId)) {
+      res.status(403).json({ error: 'Access denied to this category' });
+      return;
+    }
+
+    if (data.periodId) {
+      const period = await prisma.budgetPeriod.findUnique({ where: { id: data.periodId } });
+      if (!period || period.userId !== req.userId) {
+        res.status(403).json({ error: 'Access denied to this budget period' });
+        return;
+      }
+    }
+
     const budget = await prisma.budget.create({
       data: {
         categoryId: data.categoryId,
@@ -75,6 +91,14 @@ export const updateBudget = async (req: AuthRequest, res: Response) => {
     if (!existingBudget || existingBudget.userId !== req.userId) {
       res.status(404).json({ error: 'Budget not found' });
       return;
+    }
+
+    if (data.periodId) {
+      const period = await prisma.budgetPeriod.findUnique({ where: { id: data.periodId } });
+      if (!period || period.userId !== req.userId) {
+        res.status(403).json({ error: 'Access denied to this budget period' });
+        return;
+      }
     }
 
     const budget = await prisma.budget.update({

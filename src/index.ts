@@ -20,6 +20,7 @@ import currencyRoutes from './routes/currencyRoutes';
 import budgetPeriodRoutes from './routes/budgetPeriodRoutes';
 import subscriptionRoutes from './routes/subscriptionRoutes';
 import plannedExpenseRoutes from './routes/plannedExpenseRoutes';
+import { getJwtSecret } from './utils/jwt';
 
 // Middlewares
 app.use(helmet());
@@ -44,6 +45,14 @@ app.use('/api/planned-expenses', plannedExpenseRoutes);
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', message: 'myWallet API is running!' });
 });
+
+// Fail fast on misconfiguration instead of issuing tokens that cannot be verified.
+try {
+  getJwtSecret();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+}
 
 app.listen(port, () => {
   console.log(`Server is running on http://localhost:${port}`);

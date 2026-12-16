@@ -8,6 +8,7 @@ const bcrypt_1 = __importDefault(require("bcrypt"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const db_1 = require("../utils/db");
 const zod_1 = require("zod");
+const jwt_1 = require("../utils/jwt");
 const registerSchema = zod_1.z.object({
     email: zod_1.z.string().email(),
     password: zod_1.z.string().min(6),
@@ -25,7 +26,7 @@ const register = async (req, res) => {
         const user = await db_1.prisma.user.create({
             data: { email, passwordHash, name },
         });
-        const token = jsonwebtoken_1.default.sign({ userId: user.id }, process.env.JWT_SECRET || 'secret', {
+        const token = jsonwebtoken_1.default.sign({ userId: user.id }, (0, jwt_1.getJwtSecret)(), {
             expiresIn: '7d',
         });
         res.status(201).json({ user: { id: user.id, email: user.email, name: user.name, language: user.language }, token });
@@ -58,7 +59,7 @@ const login = async (req, res) => {
             res.status(401).json({ error: 'Invalid credentials' });
             return;
         }
-        const token = jsonwebtoken_1.default.sign({ userId: user.id }, process.env.JWT_SECRET || 'secret', {
+        const token = jsonwebtoken_1.default.sign({ userId: user.id }, (0, jwt_1.getJwtSecret)(), {
             expiresIn: '7d',
         });
         res.status(200).json({ user: { id: user.id, email: user.email, name: user.name, language: user.language }, token });

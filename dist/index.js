@@ -22,6 +22,7 @@ const currencyRoutes_1 = __importDefault(require("./routes/currencyRoutes"));
 const budgetPeriodRoutes_1 = __importDefault(require("./routes/budgetPeriodRoutes"));
 const subscriptionRoutes_1 = __importDefault(require("./routes/subscriptionRoutes"));
 const plannedExpenseRoutes_1 = __importDefault(require("./routes/plannedExpenseRoutes"));
+const jwt_1 = require("./utils/jwt");
 // Middlewares
 app.use((0, helmet_1.default)());
 app.use((0, cors_1.default)());
@@ -43,6 +44,14 @@ app.use('/api/planned-expenses', plannedExpenseRoutes_1.default);
 app.get('/health', (req, res) => {
     res.json({ status: 'ok', message: 'myWallet API is running!' });
 });
+// Fail fast on misconfiguration instead of issuing tokens that cannot be verified.
+try {
+    (0, jwt_1.getJwtSecret)();
+}
+catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+}
 app.listen(port, () => {
     console.log(`Server is running on http://localhost:${port}`);
 });
