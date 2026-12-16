@@ -83,6 +83,15 @@ const createSubscription = async (req, res) => {
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const isInitialPayment = startDate <= today;
+        // Resolve rates/defaults before opening the transaction: neither network
+        // calls nor extra lookups should hold DB locks while the payment is written.
+        const subscriptionCurrency = data.currency || 'USD';
+        const payment = isInitialPayment
+            ? await (0, currencyService_1.convertAmount)(data.amount, subscriptionCurrency, wallet.currency)
+            : null;
+        const transactionCategoryId = isInitialPayment
+            ? (data.categoryId || await getDefaultCategoryId(req.userId))
+            : null;
         const result = await db_1.prisma.$transaction(async (tx) => {
             // 1. Create the subscription
             const subscription = await tx.subscription.create({
@@ -101,19 +110,15 @@ const createSubscription = async (req, res) => {
                 },
             });
             // 2. If initial payment, create a transaction and then sync the date
-            if (isInitialPayment) {
-                const wallet = await tx.wallet.findUnique({ where: { id: data.walletId } });
-                if (!wallet)
-                    throw new Error('Wallet not found');
-                const subscriptionCurrency = subscription.currency || 'USD';
-                const { convertedAmount, rate } = await (0, currencyService_1.convertAmount)(data.amount, subscriptionCurrency, wallet.currency);
+            if (isInitialPayment && payment && transactionCategoryId) {
+                const { convertedAmount, rate } = payment;
                 const description = subscriptionCurrency !== wallet.currency
                     ? `Subscription: ${data.name} (${data.amount} ${subscriptionCurrency} at rate ${rate.toFixed(2)})`
                     : `Subscription: ${data.name}`;
                 await tx.transaction.create({
                     data: {
                         walletId: data.walletId,
-                        categoryId: data.categoryId || (await getDefaultCategoryId(req.userId)),
+                        categoryId: transactionCategoryId,
                         subscriptionId: subscription.id,
                         amount: convertedAmount,
                         type: 'EXPENSE',
@@ -222,21 +227,24 @@ const paySubscription = async (req, res) => {
             return res.status(403).json({ error: 'Access denied to this wallet' });
         if (subscription.status !== client_1.SubscriptionStatus.ACTIVE)
             return res.status(400).json({ error: 'Subscription is not active' });
+        // Convert before the transaction so no external call happens under DB locks.
+        const { convertedAmount, rate } = await (0, currencyService_1.convertAmount)(subscription.amount, subscription.currency, subscription.wallet.currency);
+        const description = subscription.currency !== subscription.wallet.currency
+            ? `Subscription: ${subscription.name} (${subscription.amount} ${subscription.currency} at rate ${rate.toFixed(2)})`
+            : `Subscription: ${subscription.name}`;
+        const categoryId = subscription.categoryId || await getDefaultCategoryId(req.userId);
+        const paymentDate = new Date();
         const result = await db_1.prisma.$transaction(async (tx) => {
-            const { convertedAmount, rate } = await (0, currencyService_1.convertAmount)(subscription.amount, subscription.currency, subscription.wallet.currency);
-            const description = subscription.currency !== subscription.wallet.currency
-                ? `Subscription: ${subscription.name} (${subscription.amount} ${subscription.currency} at rate ${rate.toFixed(2)})`
-                : `Subscription: ${subscription.name}`;
             // 1. Create Transaction
             await tx.transaction.create({
                 data: {
                     walletId: subscription.walletId,
-                    categoryId: subscription.categoryId || (await getDefaultCategoryId(req.userId)),
+                    categoryId,
                     subscriptionId: id,
                     amount: convertedAmount,
                     type: 'EXPENSE',
                     description,
-                    date: new Date(),
+                    date: paymentDate,
                 }
             });
             // 2. Update Wallet Balance

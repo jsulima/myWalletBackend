@@ -205,6 +205,18 @@ model Credit {
   transactions    Transaction[]
 }
 
+model CurrencyRate {
+  id         String   @id @default(uuid())
+  from       String
+  to         String
+  rate       Float
+  source     String   @default("monobank")
+  fetchedAt  DateTime @default(now())
+
+  @@unique([from, to])
+  @@index([fetchedAt])
+}
+
 model PlannedExpense {
   id             String        @id @default(uuid())
   userId         String

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getCurrencyRates = void 0;
+exports.refreshRates = exports.getCurrencyRates = void 0;
 const currencyService_1 = require("../services/currencyService");
 const getCurrencyRates = async (req, res) => {
     try {
@@ -12,3 +12,14 @@ const getCurrencyRates = async (req, res) => {
     }
 };
 exports.getCurrencyRates = getCurrencyRates;
+const refreshRates = async (req, res) => {
+    try {
+        const snapshot = await (0, currencyService_1.refreshCurrencyRates)();
+        res.json(snapshot);
+    }
+    catch (error) {
+        console.error('Manual currency rate refresh failed:', error);
+        res.status(500).json({ error: 'Failed to refresh currency rates' });
+    }
+};
+exports.refreshRates = refreshRates;
