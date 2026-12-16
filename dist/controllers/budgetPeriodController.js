@@ -69,22 +69,37 @@ const updateBudgetPeriod = async (req, res) => {
             res.status(404).json({ error: 'Budget period not found' });
             return;
         }
-        const updatedPeriod = await db_1.prisma.budgetPeriod.update({
-            where: { id },
-            data: {
-                name: data.name,
-                startDate: data.startDate ? new Date(data.startDate) : undefined,
-                endDate: data.endDate ? new Date(data.endDate) : undefined,
-                status: data.status,
-            },
-        });
-        // If period status is changed, update all associated budgets
-        if (data.status) {
-            await db_1.prisma.budget.updateMany({
-                where: { periodId: id },
-                data: { status: data.status }
+        const parsedStartDate = data.startDate ? new Date(data.startDate) : undefined;
+        const parsedEndDate = data.endDate ? new Date(data.endDate) : undefined;
+        const budgetSyncData = {};
+        if (parsedStartDate)
+            budgetSyncData.startDate = parsedStartDate;
+        if (parsedEndDate)
+            budgetSyncData.endDate = parsedEndDate;
+        if (data.status)
+            budgetSyncData.status = data.status;
+        const updatedPeriod = await db_1.prisma.$transaction(async (tx) => {
+            if (Object.keys(budgetSyncData).length > 0) {
+                await tx.budget.updateMany({
+                    where: { periodId: id },
+                    data: budgetSyncData,
+                });
+            }
+            return tx.budgetPeriod.update({
+                where: { id },
+                data: {
+                    name: data.name,
+                    startDate: parsedStartDate,
+                    endDate: parsedEndDate,
+                    status: data.status,
+                },
+                include: {
+                    budgets: {
+                        include: { category: true },
+                    },
+                },
             });
-        }
+        });
         res.json(updatedPeriod);
     }
     catch (error) {

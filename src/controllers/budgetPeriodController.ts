@@ -70,23 +70,42 @@ export const updateBudgetPeriod = async (req: AuthRequest, res: Response) => {
       return;
     }
 
-    const updatedPeriod = await prisma.budgetPeriod.update({
-      where: { id },
-      data: {
-        name: data.name,
-        startDate: data.startDate ? new Date(data.startDate) : undefined,
-        endDate: data.endDate ? new Date(data.endDate) : undefined,
-        status: data.status,
-      },
-    });
+    const parsedStartDate = data.startDate ? new Date(data.startDate) : undefined;
+    const parsedEndDate = data.endDate ? new Date(data.endDate) : undefined;
 
-    // If period status is changed, update all associated budgets
-    if (data.status) {
-      await prisma.budget.updateMany({
-        where: { periodId: id },
-        data: { status: data.status }
+    const budgetSyncData: {
+      startDate?: Date;
+      endDate?: Date;
+      status?: 'DRAFT' | 'ACTIVE' | 'FINISHED';
+    } = {};
+
+    if (parsedStartDate) budgetSyncData.startDate = parsedStartDate;
+    if (parsedEndDate) budgetSyncData.endDate = parsedEndDate;
+    if (data.status) budgetSyncData.status = data.status;
+
+    const updatedPeriod = await prisma.$transaction(async (tx) => {
+      if (Object.keys(budgetSyncData).length > 0) {
+        await tx.budget.updateMany({
+          where: { periodId: id },
+          data: budgetSyncData,
+        });
+      }
+
+      return tx.budgetPeriod.update({
+        where: { id },
+        data: {
+          name: data.name,
+          startDate: parsedStartDate,
+          endDate: parsedEndDate,
+          status: data.status,
+        },
+        include: {
+          budgets: {
+            include: { category: true },
+          },
+        },
       });
-    }
+    });
 
     res.json(updatedPeriod);
   } catch (error) {
