@@ -36,7 +36,7 @@ model Wallet {
   id           String        @id @default(uuid())
   userId       String
   name         String
-  balance      Float         @default(0)
+  balance      Decimal       @default(0) @db.Decimal(18, 2)
   currency     String        @default("USD")
   type         WalletType    @default(CASH)
   order        Int           @default(0)
@@ -100,9 +100,9 @@ model Transaction {
   transferId      String?         // Kept for backward compatibility during migration
   creditId        String?
   subscriptionId  String?
-  amount          Float           // Source amount
-  targetAmount    Float?          // Target amount (for TRANSFER)
-  creditAmount    Float?          // Amount in credit currency (for credit payments)
+  amount          Decimal         @db.Decimal(18, 2) // Source amount
+  targetAmount    Decimal?        @db.Decimal(18, 2) // Target amount (for TRANSFER)
+  creditAmount    Decimal?        @db.Decimal(18, 2) // Amount in credit currency (for credit payments)
   plannedExpenseId String?        // Link to Planned Expense
   type            TransactionType
   date            DateTime        @default(now())
@@ -123,9 +123,9 @@ model Transfer {
   id               String        @id @default(uuid())
   sourceWalletId   String
   targetWalletId   String
-  sourceAmount     Float
-  targetAmount     Float
-  exchangeRate     Float         @default(1.0)
+  sourceAmount     Decimal       @db.Decimal(18, 2)
+  targetAmount     Decimal       @db.Decimal(18, 2)
+  exchangeRate     Decimal       @default(1) @db.Decimal(18, 8)
   description      String?
   date             DateTime      @default(now())
   createdAt        DateTime      @default(now())
@@ -138,7 +138,7 @@ model Budget {
   id           String        @id @default(uuid())
   userId       String
   categoryId   String
-  limit        Float
+  limit        Decimal       @db.Decimal(18, 2)
   startDate    DateTime
   endDate      DateTime
   status       BudgetStatus  @default(ACTIVE)
@@ -175,8 +175,8 @@ model SavingGoal {
   id            String        @id @default(uuid())
   userId        String
   name          String
-  targetAmount  Float
-  currentAmount Float         @default(0)
+  targetAmount  Decimal       @db.Decimal(18, 2)
+  currentAmount Decimal       @default(0) @db.Decimal(18, 2)
   currency      String        @default("USD")
   deadline      DateTime?
   createdAt     DateTime      @default(now())
@@ -189,15 +189,15 @@ model Credit {
   id              String        @id @default(uuid())
   userId          String
   name            String
-  totalAmount     Float
-  paidAmount      Float         @default(0)
-  remainingAmount Float         @default(0)
-  interestRate    Float?        @default(0)
-  monthlyPayment  Float         @default(0)
+  totalAmount     Decimal       @db.Decimal(18, 2)
+  paidAmount      Decimal       @default(0) @db.Decimal(18, 2)
+  remainingAmount Decimal       @default(0) @db.Decimal(18, 2)
+  interestRate    Decimal?      @default(0) @db.Decimal(5, 2)
+  monthlyPayment  Decimal       @default(0) @db.Decimal(18, 2)
   currency        String        @default("USD")
   dueDate         DateTime?
   status          String        @default("ACTIVE")
-  commission      Float         @default(0)
+  commission      Decimal       @default(0) @db.Decimal(18, 2)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -209,7 +209,7 @@ model CurrencyRate {
   id         String   @id @default(uuid())
   from       String
   to         String
-  rate       Float
+  rate       Decimal       @db.Decimal(18, 8)
   source     String   @default("monobank")
   fetchedAt  DateTime @default(now())
 
@@ -221,7 +221,7 @@ model PlannedExpense {
   id             String        @id @default(uuid())
   userId         String
   name           String
-  expectedAmount Float
+  expectedAmount Decimal       @db.Decimal(18, 2)
   currency       String        @default("USD")
   categoryId     String
   dueDay         Int?          // Optional exact day, e.g. 15
@@ -239,7 +239,7 @@ model Subscription {
   userId          String
   categoryId      String?
   name            String
-  amount          Float
+  amount          Decimal       @db.Decimal(18, 2)
   currency        String                @default("USD")
   frequency       SubscriptionFrequency @default(MONTHLY)
   status          SubscriptionStatus    @default(ACTIVE)

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AuthRequest } from '../middlewares/authMiddleware';
 
 import { convertAmount } from '../services/currencyService';
+import { toNumber } from '../utils/decimal';
 
 const creditSchema = z.object({
   name: z.string().min(1),
@@ -23,18 +24,19 @@ export const getCredits = async (req: AuthRequest, res: Response) => {
     const rawCredits = await prisma.credit.findMany({ where: { userId: req.userId } });
     
     const credits = rawCredits.map(credit => {
-      const remaining = credit.remainingAmount ?? 0;
-      const total = credit.totalAmount;
+      const remaining = toNumber(credit.remainingAmount);
+      const total = toNumber(credit.totalAmount);
+      const monthlyPayment = toNumber(credit.monthlyPayment);
       const paidPercentage = total > 0 ? ((total - remaining) / total) * 100 : 0;
       
       const isOverdue = credit.dueDate ? new Date(credit.dueDate) < new Date() : false;
       const isClosed = credit.status === 'CLOSED';
       
-      const interestAmount = isClosed ? (credit.commission || 0) : Math.max(0, credit.paidAmount - total);
+      const interestAmount = isClosed ? toNumber(credit.commission) : Math.max(0, toNumber(credit.paidAmount) - total);
       
       let estimatedPayoffMonths = 0;
-      if (credit.monthlyPayment > 0 && remaining > 0) {
-        estimatedPayoffMonths = Math.ceil(remaining / credit.monthlyPayment);
+      if (monthlyPayment > 0 && remaining > 0) {
+        estimatedPayoffMonths = Math.ceil(remaining / monthlyPayment);
       }
 
       return {
@@ -67,8 +69,8 @@ export const getCreditSummary = async (req: AuthRequest, res: Response) => {
       if (!debtByCurrency[cur]) debtByCurrency[cur] = 0;
       if (!monthlyByCurrency[cur]) monthlyByCurrency[cur] = 0;
 
-      debtByCurrency[cur] += Math.max(0, credit.remainingAmount ?? 0);
-      monthlyByCurrency[cur] += credit.monthlyPayment ?? 0;
+      debtByCurrency[cur] += Math.max(0, toNumber(credit.remainingAmount));
+      monthlyByCurrency[cur] += toNumber(credit.monthlyPayment);
     });
 
     res.json({

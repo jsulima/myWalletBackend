@@ -7,6 +7,7 @@ const db_1 = require("../utils/db");
 const zod_1 = require("zod");
 const client_1 = require("@prisma/client");
 const currencyService_1 = require("../services/currencyService");
+const decimal_1 = require("../utils/decimal");
 const subscriptionSchema = zod_1.z.object({
     name: zod_1.z.string().min(1),
     amount: zod_1.z.number().positive(),
@@ -228,7 +229,7 @@ const paySubscription = async (req, res) => {
         if (subscription.status !== client_1.SubscriptionStatus.ACTIVE)
             return res.status(400).json({ error: 'Subscription is not active' });
         // Convert before the transaction so no external call happens under DB locks.
-        const { convertedAmount, rate } = await (0, currencyService_1.convertAmount)(subscription.amount, subscription.currency, subscription.wallet.currency);
+        const { convertedAmount, rate } = await (0, currencyService_1.convertAmount)((0, decimal_1.toNumber)(subscription.amount), subscription.currency, subscription.wallet.currency);
         const description = subscription.currency !== subscription.wallet.currency
             ? `Subscription: ${subscription.name} (${subscription.amount} ${subscription.currency} at rate ${rate.toFixed(2)})`
             : `Subscription: ${subscription.name}`;

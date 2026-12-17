@@ -4,6 +4,7 @@ exports.updateTransaction = exports.deleteTransaction = exports.createTransactio
 const db_1 = require("../utils/db");
 const subscriptionController_1 = require("./subscriptionController");
 const zod_1 = require("zod");
+const decimal_1 = require("../utils/decimal");
 const transactionSchema = zod_1.z.object({
     walletId: zod_1.z.string().uuid(),
     targetWalletId: zod_1.z.string().uuid().optional(),
@@ -193,7 +194,9 @@ const deleteTransaction = async (req, res) => {
                 }
             }
             else {
-                const balanceRevert = transaction.type === 'INCOME' ? -transaction.amount : transaction.amount;
+                const balanceRevert = transaction.type === 'INCOME'
+                    ? (0, decimal_1.toDecimal)(transaction.amount).negated()
+                    : (0, decimal_1.toDecimal)(transaction.amount);
                 await tx.wallet.update({
                     where: { id: transaction.walletId },
                     data: { balance: { increment: balanceRevert } },
@@ -263,7 +266,9 @@ const updateTransaction = async (req, res) => {
                 }
             }
             else {
-                const oldBalanceRevert = oldTransaction.type === 'INCOME' ? -oldTransaction.amount : oldTransaction.amount;
+                const oldBalanceRevert = oldTransaction.type === 'INCOME'
+                    ? (0, decimal_1.toDecimal)(oldTransaction.amount).negated()
+                    : (0, decimal_1.toDecimal)(oldTransaction.amount);
                 await tx.wallet.update({
                     where: { id: oldTransaction.walletId },
                     data: { balance: { increment: oldBalanceRevert } },

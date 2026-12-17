@@ -3,6 +3,7 @@ import { prisma } from '../utils/db';
 import { z } from 'zod';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { getUSDRatesMap } from '../services/currencyService';
+import { toNumber } from '../utils/decimal';
 
 const walletSchema = z.object({
   name: z.string().min(1),
@@ -124,7 +125,7 @@ export const getWalletsSummary = async (req: AuthRequest, res: Response) => {
     
     const totalBalanceUSD = wallets.reduce((sum, wallet) => {
       const rate = ratesMap[wallet.currency] || 1;
-      return sum + (wallet.balance * rate);
+      return sum + (toNumber(wallet.balance) * rate);
     }, 0);
 
     res.json({

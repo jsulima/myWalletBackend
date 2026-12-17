@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { SubscriptionFrequency, SubscriptionStatus } from '@prisma/client';
 import { convertAmount } from '../services/currencyService';
+import { toNumber } from '../utils/decimal';
 
 const subscriptionSchema = z.object({
   name: z.string().min(1),
@@ -245,7 +246,7 @@ export const paySubscription = async (req: AuthRequest, res: Response) => {
 
     // Convert before the transaction so no external call happens under DB locks.
     const { convertedAmount, rate } = await convertAmount(
-      subscription.amount,
+      toNumber(subscription.amount),
       subscription.currency,
       subscription.wallet.currency
     );

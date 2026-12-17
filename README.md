@@ -17,6 +17,7 @@ Node.js / Express REST API for the myWallet personal finance application. TypeSc
 - 🔄 **Subscriptions** — CRUD, scheduled next payment, manual pay, initial payment on creation.
 - 📅 **Planned expenses** — CRUD with frequency/due day.
 - 💱 **Currency rates** — cached/persisted rates from Monobank with a built-in fallback; conversion runs outside DB transactions.
+- 💎 **Decimal storage** — money as `DECIMAL(18,2)`, rates as `DECIMAL(18,8)`; JSON responses remain numeric.
 - 🛡️ **Ownership checks** — foreign `walletId`/`categoryId`/`periodId` are rejected with `403`.
 
 ## Tech Stack
@@ -81,7 +82,8 @@ Node.js / Express REST API for the myWallet personal finance application. TypeSc
 | `npm run dev` | Dev server with reload (`tsx watch`) |
 | `npm run build` | `tsc` → `dist/` (compiled files are committed to git) |
 | `npm start` | Run compiled `dist/index.js` |
-| `npm test` | Placeholder only — there is no backend test suite yet |
+| `npm test` | Vitest unit suite (mocked Prisma/HTTP, no real DB) |
+| `npm run test:watch` | Vitest in watch mode |
 
 > `dist/` is tracked in git. Always run `npm run build` after changing `src/` so Jenkins serves the compiled code.
 
@@ -163,7 +165,7 @@ All `/api/*` endpoints except `POST /auth/register`, `POST /auth/login` and `GET
 
 ## Database
 
-Prisma models: `User`, `Wallet`, `Category`, `Transaction`, `Transfer`, `Budget`, `BudgetPeriod`, `SavingGoal`, `Credit`, `Subscription`, `PlannedExpense`, `CurrencyRate`. Source of truth: [prisma/schema.prisma](prisma/schema.prisma); history: [prisma/migrations/](prisma/migrations/).
+Prisma models: `User`, `Wallet`, `Category`, `Transaction`, `Transfer`, `Budget`, `BudgetPeriod`, `SavingGoal`, `Credit`, `Subscription`, `PlannedExpense`, `CurrencyRate`. Monetary columns use `DECIMAL(18,2)`, rates `DECIMAL(18,8)`, interest rate `DECIMAL(5,2)`; `Prisma.Decimal` values are converted back to JSON numbers by a response middleware, so clients see plain numbers. Source of truth: [prisma/schema.prisma](prisma/schema.prisma); history: [prisma/migrations/](prisma/migrations/).
 
 Deployment is via **Jenkins** using `prisma migrate deploy`; commits are made manually. `0_baseline` is intentionally gitignored — do not assume a fresh database during deployment. Before committing a schema change: `npx prisma validate`, `npx prisma migrate status`, `npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script`, then `npm run build`. Details in [ENGINEERING_NOTES.md](docs/ENGINEERING_NOTES.md).
 
@@ -188,9 +190,9 @@ myWalletBackend/
 
 ## Known Limitations
 
-- Monetary values are stored as `Float` — a decimal type would be safer for finance.
+- Decimal precision is enforced in the database; arithmetic in analytics/API responses still goes through JS numbers (`src/utils/decimal.ts`).
 - CORS is unrestricted and there is no rate limiting.
-- Backend has no automated tests (`npm test` is a stub).
+- Backend tests are unit-level with mocked Prisma/HTTP (`tests/`); there is no integration suite against a real database yet.
 - JWT logout is client-side only; tokens remain valid until expiry.
 
 ## License

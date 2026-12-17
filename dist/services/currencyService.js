@@ -10,6 +10,7 @@ exports.getUSDRatesMap = getUSDRatesMap;
 exports.convertAmount = convertAmount;
 const axios_1 = __importDefault(require("axios"));
 const db_1 = require("../utils/db");
+const decimal_1 = require("../utils/decimal");
 const CACHE_TTL = 1000 * 60 * 60 * 4; // 4 hours
 const MAX_STALE = 1000 * 60 * 60 * 24; // trust persisted rates for up to a day
 const FAILURE_COOLDOWN = 1000 * 60 * 5; // do not hammer the provider after a failure
@@ -62,7 +63,7 @@ async function loadPersistedRates() {
             return null;
         const fetchedAt = rows.reduce((latest, row) => (row.fetchedAt > latest ? row.fetchedAt : latest), new Date(0));
         return {
-            rates: rows.map(({ from, to, rate }) => ({ from, to, rate })),
+            rates: rows.map(({ from, to, rate }) => ({ from, to, rate: (0, decimal_1.toNumber)(rate) })),
             fetchedAt,
             source: 'monobank',
         };

@@ -4,6 +4,7 @@ import { recalculateSubscriptionNextPaymentDate } from './subscriptionController
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { AuthRequest } from '../middlewares/authMiddleware';
+import { toDecimal } from '../utils/decimal';
 
 const transactionSchema = z.object({
   walletId: z.string().uuid(),
@@ -206,7 +207,9 @@ export const deleteTransaction = async (req: AuthRequest, res: Response) => {
           });
         }
       } else {
-        const balanceRevert = transaction.type === 'INCOME' ? -transaction.amount : transaction.amount;
+        const balanceRevert = transaction.type === 'INCOME'
+          ? toDecimal(transaction.amount).negated()
+          : toDecimal(transaction.amount);
         await tx.wallet.update({
           where: { id: transaction.walletId },
           data: { balance: { increment: balanceRevert } },
@@ -281,7 +284,9 @@ export const updateTransaction = async (req: AuthRequest, res: Response) => {
           });
         }
       } else {
-        const oldBalanceRevert = oldTransaction.type === 'INCOME' ? -oldTransaction.amount : oldTransaction.amount;
+        const oldBalanceRevert = oldTransaction.type === 'INCOME'
+          ? toDecimal(oldTransaction.amount).negated()
+          : toDecimal(oldTransaction.amount);
         await tx.wallet.update({
           where: { id: oldTransaction.walletId },
           data: { balance: { increment: oldBalanceRevert } },

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { prisma } from '../utils/db';
+import { toNumber } from '../utils/decimal';
 
 interface MonobankRate {
   currencyCodeA: number;
@@ -91,7 +92,7 @@ async function loadPersistedRates(): Promise<RateSnapshot | null> {
     );
 
     return {
-      rates: rows.map(({ from, to, rate }) => ({ from, to, rate })),
+      rates: rows.map(({ from, to, rate }) => ({ from, to, rate: toNumber(rate) })),
       fetchedAt,
       source: 'monobank',
     };

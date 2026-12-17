@@ -23,10 +23,17 @@ const budgetPeriodRoutes_1 = __importDefault(require("./routes/budgetPeriodRoute
 const subscriptionRoutes_1 = __importDefault(require("./routes/subscriptionRoutes"));
 const plannedExpenseRoutes_1 = __importDefault(require("./routes/plannedExpenseRoutes"));
 const jwt_1 = require("./utils/jwt");
+const decimal_1 = require("./utils/decimal");
 // Middlewares
 app.use((0, helmet_1.default)());
 app.use((0, cors_1.default)());
 app.use(express_1.default.json());
+// Prisma Decimals serialize to strings by default; keep the API contract numeric.
+app.use((req, res, next) => {
+    const originalJson = res.json.bind(res);
+    res.json = ((body) => originalJson((0, decimal_1.decimalsToNumbers)(body)));
+    next();
+});
 // Routes
 app.use('/api/auth', authRoutes_1.default);
 app.use('/api/wallets', walletRoutes_1.default);

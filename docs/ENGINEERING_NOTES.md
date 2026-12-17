@@ -19,9 +19,10 @@
 - `20260418165600_add_wallet_type` — `CASH`/`CARD`;
 - `20260418171600_add_wallet_color` — колір гаманця;
 - `20260723120000_init_planned_expenses` — планові витрати;
-- `20261216120000_add_currency_rates` — таблиця `CurrencyRate` (курси валют).
+- `20261216120000_add_currency_rates` — таблиця `CurrencyRate` (курси валют);
+- `20261216150000_convert_money_to_decimal` — конвертація `DOUBLE` → `DECIMAL` (гроші/курси/відсоток).
 
-Станом на 16.12.2026 остання міграція ще **не застосована локально** (`migrate status` показує pending) і не додана в git — коміт і деплой робить автор вручну.
+Станом на 16.12.2026 дві останні міграції ще **не застосовані локально** (`migrate status` показує pending) і не додані в git — коміт і деплой робить автор вручну. Черговість важлива: спочатку `add_currency_rates`, потім `convert_money_to_decimal` (друга міняє колонки щойно створеної таблиці).
 
 **Відомий локальний drift:** у локальній БД у `_prisma_migrations` є запис `20260411000000_add_credit_history_fields`, якого немає серед файлів репо. Структура при цьому збігається зі схемою (`prisma migrate diff` показував лише відсутню на той момент таблицю `CurrencyRate`). Не видаляй цей запис без потреби й не намагайся «виправити» історію міграцій на проді.
 
@@ -51,7 +52,8 @@
 - `POST /api/currency/refresh` (під `authenticate`) примусово оновлює й зберігає курси; `GET /api/currency/rates` віддає кешовані курси.
 - **Ніколи не викликай `fetchCurrencyRates()` / `convertAmount()` усередині `prisma.$transaction`.** Конвертацію та інші зовнішні/додаткові запити роби до відкриття транзакції, усередину передавай готові числа. Зараз так зроблено в `createSubscription`, `paySubscription`, `payCredit`.
 - `getUSDRatesMap()` виводить непрямі пари через UAH — без цього EUR рахувався як 1 USD в аналітиці.
-- Гроші досі зберігаються як `Float` (`Wallet.balance`, `Transaction.amount`, `Credit.*`) — відомий борг; для нових грошових полів розглядай `Decimal`, а не `Float`.
+- Гроші зберігаються як `Decimal`: суми/баланси/ліміти — `DECIMAL(18,2)`, курси — `DECIMAL(18,8)`, `Credit.interestRate` — `DECIMAL(5,2)`. `Float` у схемі більше немає.
+- Prisma повертає `Prisma.Decimal`, який у JSON за замовчуванням стає **рядком**. Щоб не ламати контракт із фронтендом, у `index.ts` є middleware з `decimalsToNumbers()` (`src/utils/decimal.ts`): API й надалі віддає `number`. У контролерах арифметику з отриманими з БД значеннями роби через `toNumber()`; для точного знаку мінус у платіжних записах — `toDecimal(...).negated()`.
 
 ### Безпека та власність
 
@@ -128,6 +130,26 @@
 - Тепер `plannedExpenseId: 'none'` завжди є дефолтом; вибір категорії змінює тільки категорію й не чіпає суму/опис/Link. Ручний вибір у полі Link і окремий потік «Pay Now» на сторінці Planned Expenses лишилися без змін.
 - Оновлено тест у `TransactionsPage.test.tsx`: з асертованого автозаповнення на перевірку, що `None`, сума й опис порожні навіть за наявності планового платежу з цією категорією.
 - Перевірка: `npx vitest run` — 3 файли / 15 тестів; `npm run build` (frontend) — успішно, `dist/` перегенеровано. Backend не змінювався.
+
+**2026-12-16 — Decimal у Prisma**
+
+- Усі `Float`-поля замінено: гроші → `Decimal @db.Decimal(18,2)`, `Transfer.exchangeRate` і `CurrencyRate.rate` → `(18,8)`, `Credit.interestRate` → `(5,2)`. Міграція `20261216150000_convert_money_to_decimal` згенерована Prisma зі схеми-до/схеми-після (не вручну) — це `ALTER TABLE ... MODIFY`, тобто конвертація наявних даних із округленням до 2 знаків для грошей.
+- Чому: `Float` давав помилки округлення в балансах і сумах; для фінансів потрібна фіксована точність.
+- Компроміс: арифметика в аналітиці й на межі API лишається на JS-числах (`toNumber`), бо контракт фронтенду — `number`; точність зберігається в БД, а Prisma `increment/decrement` отримує Decimal. Повний перехід на Decimal.js у бізнес-логіці — окрема задача.
+- Додано `src/utils/decimal.ts` (`toNumber`, `toDecimal`, `decimalsToNumbers`) і middleware в `index.ts`, бо `Prisma.Decimal` серіалізується в JSON рядком і зламав би фронтенд. У контролерах виправлені всі місця, де Decimal потрапляв у `+ * / >` або унарний мінус.
+- Свідомо не міняв frontend: API повертає ті самі number-поля. Міграцію **не застосовував** (pending), коміт і деплой лишаються за автором; спочатку має застосуватись `add_currency_rates`, бо нова міграція конвертує й нову колонку `CurrencyRate.rate`.
+- Перевірка: `npx prisma validate`, `npx prisma generate`, `npm run build`, `prisma migrate diff` (старий→новий datamodel) і mock-скрипт: Decimal→number рекурсивно зі збереженням `Date`, курси з БД читаються як числа, аналітика кредитів без TypeError.
+
+**2026-12-16 — тести для змінених частин**
+
+- Backend: додано Vitest як dev-залежність, `vitest.config.mjs` і `npm test` / `npm run test:watch`. Замість тимчасових mock-скриптів тепер є 4 файли / 25 тестів у `tests/`:
+  - `decimal.test.ts` — конвертація Decimal↔number, збереження `Date`, серіалізація відповіді, аналітика кредитів;
+  - `currencyService.test.ts` — курси з БД як числа, mid-market Monobank + persist, fallback, крос-курс через UAH, похідні курси для аналітики;
+  - `ownershipAndPayments.test.ts` — IDOR-перевірки підписок/бюджетів, Decimal у `paySubscription`, валідація й 500-обробка `payCredit`;
+  - `analyticsAndJwt.test.ts` — суми гаманців, бюджетна/періодна аналітика з Decimal, fail-fast `JWT_SECRET`.
+- Усі backend-тести юнитні: Prisma/HTTP мокуються через `vi.doMock`, реальна БД не використовується.
+- Frontend: додано регресійний тест, що зміна категорії не підставляє Link і не перезаписує суму/опис (усього 3 файли / 16 тестів). У `src/test/setup.ts` додано pointer-capture polyfill для Radix, а в тестах TransactionsPage Radix Select замінено на native select — інакше jsdom не дає надійно емулювати вибір.
+- Перевірка: backend `npm test` — 25/25; frontend `npx vitest run` — 16/16. README обох репозиторіїв оновлені (команди й кількість тестів). Комітів і застосування міграцій не робив.
 
 ## 6. Корисні шляхи
 

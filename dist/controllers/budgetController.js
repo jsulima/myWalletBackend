@@ -4,6 +4,7 @@ exports.getCategoryAnalytics = exports.deleteBudget = exports.updateBudget = exp
 const db_1 = require("../utils/db");
 const zod_1 = require("zod");
 const currencyService_1 = require("../services/currencyService");
+const decimal_1 = require("../utils/decimal");
 const budgetSchema = zod_1.z.object({
     categoryId: zod_1.z.string().uuid(),
     limit: zod_1.z.number().positive(),
@@ -182,9 +183,9 @@ const getCategoryAnalytics = async (req, res) => {
             });
             const spentUSD = txInRange.reduce((sum, t) => {
                 const rate = ratesMap[t.wallet.currency] || 1;
-                return sum + t.amount * rate;
+                return sum + (0, decimal_1.toNumber)(t.amount) * rate;
             }, 0);
-            const limitUSD = budget.limit * (ratesMap[budget.currency] || 1);
+            const limitUSD = (0, decimal_1.toNumber)(budget.limit) * (ratesMap[budget.currency] || 1);
             // Label: period name if in a period, otherwise date range
             let label;
             if (budget.period) {

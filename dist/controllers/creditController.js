@@ -4,6 +4,7 @@ exports.payCredit = exports.deleteCredit = exports.updateCredit = exports.create
 const db_1 = require("../utils/db");
 const zod_1 = require("zod");
 const currencyService_1 = require("../services/currencyService");
+const decimal_1 = require("../utils/decimal");
 const creditSchema = zod_1.z.object({
     name: zod_1.z.string().min(1),
     totalAmount: zod_1.z.number().positive(),
@@ -20,15 +21,16 @@ const getCredits = async (req, res) => {
     try {
         const rawCredits = await db_1.prisma.credit.findMany({ where: { userId: req.userId } });
         const credits = rawCredits.map(credit => {
-            const remaining = credit.remainingAmount ?? 0;
-            const total = credit.totalAmount;
+            const remaining = (0, decimal_1.toNumber)(credit.remainingAmount);
+            const total = (0, decimal_1.toNumber)(credit.totalAmount);
+            const monthlyPayment = (0, decimal_1.toNumber)(credit.monthlyPayment);
             const paidPercentage = total > 0 ? ((total - remaining) / total) * 100 : 0;
             const isOverdue = credit.dueDate ? new Date(credit.dueDate) < new Date() : false;
             const isClosed = credit.status === 'CLOSED';
-            const interestAmount = isClosed ? (credit.commission || 0) : Math.max(0, credit.paidAmount - total);
+            const interestAmount = isClosed ? (0, decimal_1.toNumber)(credit.commission) : Math.max(0, (0, decimal_1.toNumber)(credit.paidAmount) - total);
             let estimatedPayoffMonths = 0;
-            if (credit.monthlyPayment > 0 && remaining > 0) {
-                estimatedPayoffMonths = Math.ceil(remaining / credit.monthlyPayment);
+            if (monthlyPayment > 0 && remaining > 0) {
+                estimatedPayoffMonths = Math.ceil(remaining / monthlyPayment);
             }
             return {
                 ...credit,
@@ -59,8 +61,8 @@ const getCreditSummary = async (req, res) => {
                 debtByCurrency[cur] = 0;
             if (!monthlyByCurrency[cur])
                 monthlyByCurrency[cur] = 0;
-            debtByCurrency[cur] += Math.max(0, credit.remainingAmount ?? 0);
-            monthlyByCurrency[cur] += credit.monthlyPayment ?? 0;
+            debtByCurrency[cur] += Math.max(0, (0, decimal_1.toNumber)(credit.remainingAmount));
+            monthlyByCurrency[cur] += (0, decimal_1.toNumber)(credit.monthlyPayment);
         });
         res.json({
             activeCount: activeCredits.length,

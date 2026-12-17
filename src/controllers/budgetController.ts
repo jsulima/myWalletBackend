@@ -3,6 +3,7 @@ import { prisma } from '../utils/db';
 import { z } from 'zod';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { getUSDRatesMap } from '../services/currencyService';
+import { toNumber } from '../utils/decimal';
 
 const budgetSchema = z.object({
   categoryId: z.string().uuid(),
@@ -193,10 +194,10 @@ export const getCategoryAnalytics = async (req: AuthRequest, res: Response) => {
 
       const spentUSD = txInRange.reduce((sum: number, t: any) => {
         const rate = ratesMap[t.wallet.currency] || 1;
-        return sum + t.amount * rate;
+        return sum + toNumber(t.amount) * rate;
       }, 0);
 
-      const limitUSD = budget.limit * (ratesMap[budget.currency] || 1);
+      const limitUSD = toNumber(budget.limit) * (ratesMap[budget.currency] || 1);
 
       // Label: period name if in a period, otherwise date range
       let label: string;

@@ -21,11 +21,19 @@ import budgetPeriodRoutes from './routes/budgetPeriodRoutes';
 import subscriptionRoutes from './routes/subscriptionRoutes';
 import plannedExpenseRoutes from './routes/plannedExpenseRoutes';
 import { getJwtSecret } from './utils/jwt';
+import { decimalsToNumbers } from './utils/decimal';
 
 // Middlewares
 app.use(helmet());
 app.use(cors());
 app.use(express.json());
+
+// Prisma Decimals serialize to strings by default; keep the API contract numeric.
+app.use((req, res, next) => {
+  const originalJson = res.json.bind(res);
+  res.json = ((body: unknown) => originalJson(decimalsToNumbers(body))) as typeof res.json;
+  next();
+});
 
 // Routes
 app.use('/api/auth', authRoutes);

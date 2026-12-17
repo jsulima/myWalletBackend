@@ -3,6 +3,7 @@ import { prisma } from '../utils/db';
 import { z } from 'zod';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { getUSDRatesMap } from '../services/currencyService';
+import { toNumber } from '../utils/decimal';
 
 const budgetPeriodSchema = z.object({
   name: z.string().min(1).max(100),
@@ -183,7 +184,7 @@ export const getPeriodAnalytics = async (req: AuthRequest, res: Response) => {
 
     const totalIncome = incomeTransactions.reduce((sum, t) => {
       const rate = ratesMap[t.wallet.currency] || 1;
-      return sum + (t.amount * rate);
+      return sum + (toNumber(t.amount) * rate);
     }, 0);
 
     // 2. Calculate Category analytics in USD
@@ -193,10 +194,10 @@ export const getPeriodAnalytics = async (req: AuthRequest, res: Response) => {
         .filter((t: any) => t.categoryId === budget.categoryId)
         .reduce((sum: number, t: any) => {
           const rate = ratesMap[t.wallet.currency] || 1;
-          return sum + (t.amount * rate);
+          return sum + (toNumber(t.amount) * rate);
         }, 0);
 
-      const limitUSD = budget.limit * (ratesMap[budget.currency] || 1);
+      const limitUSD = toNumber(budget.limit) * (ratesMap[budget.currency] || 1);
 
       return {
         categoryId: budget.categoryId,
@@ -227,7 +228,7 @@ export const getPeriodAnalytics = async (req: AuthRequest, res: Response) => {
       const day = new Date(t.date).toISOString().split('T')[0];
       if (dailySpendingMap[day] !== undefined) {
         const rate = ratesMap[t.wallet.currency] || 1;
-        const amountUSD = t.amount * rate;
+        const amountUSD = toNumber(t.amount) * rate;
         dailySpendingMap[day].total += amountUSD;
         
         const catId = t.categoryId;
@@ -279,12 +280,12 @@ export const getPeriodAnalytics = async (req: AuthRequest, res: Response) => {
 
       const prevSpentUSD = prevTransactions.reduce((sum, t) => {
         const rate = ratesMap[t.wallet.currency] || 1;
-        return sum + (t.amount * rate);
+        return sum + (toNumber(t.amount) * rate);
       }, 0);
 
       const prevLimitUSD = previousPeriod.budgets.reduce((sum, b) => {
         const rate = ratesMap[b.currency] || 1;
-        return sum + (b.limit * rate);
+        return sum + (toNumber(b.limit) * rate);
       }, 0);
 
       previousPeriodSummary = {
@@ -305,7 +306,7 @@ export const getPeriodAnalytics = async (req: AuthRequest, res: Response) => {
       const currentTransactions = transactions.filter(t => t.plannedExpenseId === pe.id);
       const currentSpent = currentTransactions.reduce((sum, t) => {
         const rate = ratesMap[t.wallet.currency] || 1;
-        return sum + (t.amount * rate);
+        return sum + (toNumber(t.amount) * rate);
       }, 0);
 
       // Find transactions in PREVIOUS period (if any)
@@ -316,14 +317,14 @@ export const getPeriodAnalytics = async (req: AuthRequest, res: Response) => {
         prevCount = pTx.length;
         prevSpent = pTx.reduce((sum, t) => {
           const rate = ratesMap[t.wallet.currency] || 1;
-          return sum + (t.amount * rate);
+          return sum + (toNumber(t.amount) * rate);
         }, 0);
       }
 
       return {
         id: pe.id,
         name: pe.name,
-        expectedAmountUSD: pe.expectedAmount * (ratesMap[pe.currency] || 1),
+        expectedAmountUSD: toNumber(pe.expectedAmount) * (ratesMap[pe.currency] || 1),
         currentSpent,
         currentCount: currentTransactions.length,
         prevSpent,
@@ -338,8 +339,8 @@ export const getPeriodAnalytics = async (req: AuthRequest, res: Response) => {
         return {
           id: t.id,
           description: t.description || t.category.name,
-          amount: t.amount * rate,
-          originalAmount: t.amount,
+          amount: toNumber(t.amount) * rate,
+          originalAmount: toNumber(t.amount),
           originalCurrency: t.wallet.currency,
           date: t.date,
           categoryName: t.category.name,
@@ -353,7 +354,7 @@ export const getPeriodAnalytics = async (req: AuthRequest, res: Response) => {
       .filter(t => t.subscriptionId || t.creditId)
       .reduce((sum, t) => {
         const rate = ratesMap[t.wallet.currency] || 1;
-        return sum + (t.amount * rate);
+        return sum + (toNumber(t.amount) * rate);
       }, 0);
 
     res.json({

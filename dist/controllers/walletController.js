@@ -4,6 +4,7 @@ exports.getWalletsSummary = exports.reorderWallets = exports.deleteWallet = expo
 const db_1 = require("../utils/db");
 const zod_1 = require("zod");
 const currencyService_1 = require("../services/currencyService");
+const decimal_1 = require("../utils/decimal");
 const walletSchema = zod_1.z.object({
     name: zod_1.z.string().min(1),
     balance: zod_1.z.number().optional(),
@@ -119,7 +120,7 @@ const getWalletsSummary = async (req, res) => {
         const ratesMap = await (0, currencyService_1.getUSDRatesMap)();
         const totalBalanceUSD = wallets.reduce((sum, wallet) => {
             const rate = ratesMap[wallet.currency] || 1;
-            return sum + (wallet.balance * rate);
+            return sum + ((0, decimal_1.toNumber)(wallet.balance) * rate);
         }, 0);
         res.json({
             totalBalanceUSD,
