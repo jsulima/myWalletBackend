@@ -24,9 +24,16 @@ const subscriptionRoutes_1 = __importDefault(require("./routes/subscriptionRoute
 const plannedExpenseRoutes_1 = __importDefault(require("./routes/plannedExpenseRoutes"));
 const jwt_1 = require("./utils/jwt");
 const decimal_1 = require("./utils/decimal");
+const cors_2 = require("./utils/cors");
+const rateLimit_1 = require("./utils/rateLimit");
 // Middlewares
+// Behind a reverse proxy the client IP comes from X-Forwarded-For; enable only
+// when the proxy is trusted, otherwise the limit can be bypassed by spoofing it.
+if (process.env.TRUST_PROXY === '1')
+    app.set('trust proxy', 1);
 app.use((0, helmet_1.default)());
-app.use((0, cors_1.default)());
+app.use((0, cors_1.default)((0, cors_2.getCorsOptions)()));
+app.use(rateLimit_1.globalLimiter);
 app.use(express_1.default.json());
 // Prisma Decimals serialize to strings by default; keep the API contract numeric.
 app.use((req, res, next) => {

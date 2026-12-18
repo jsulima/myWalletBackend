@@ -27,7 +27,7 @@ export const register = async (req: Request, res: Response) => {
       data: { email, passwordHash, name },
     });
 
-    const token = jwt.sign({ userId: user.id }, getJwtSecret(), {
+    const token = jwt.sign({ userId: user.id, tokenVersion: user.tokenVersion }, getJwtSecret(), {
       expiresIn: '7d',
     });
 
@@ -63,13 +63,33 @@ export const login = async (req: Request, res: Response) => {
       return;
     }
 
-    const token = jwt.sign({ userId: user.id }, getJwtSecret(), {
+    const token = jwt.sign({ userId: user.id, tokenVersion: user.tokenVersion }, getJwtSecret(), {
       expiresIn: '7d',
     });
 
     res.status(200).json({ user: { id: user.id, email: user.email, name: user.name, language: user.language }, token });
   } catch (error) {
     console.error('Login Error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const logout = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.userId) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
+    await prisma.user.update({
+      where: { id: req.userId },
+      data: { tokenVersion: { increment: 1 } },
+      select: { tokenVersion: true },
+    });
+
+    res.json({ message: 'Logged out' });
+  } catch (error) {
+    console.error('Logout Error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 };

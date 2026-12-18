@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.updateProfile = exports.getMe = exports.login = exports.register = void 0;
+exports.updateProfile = exports.getMe = exports.logout = exports.login = exports.register = void 0;
 const bcrypt_1 = __importDefault(require("bcrypt"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const db_1 = require("../utils/db");
@@ -26,7 +26,7 @@ const register = async (req, res) => {
         const user = await db_1.prisma.user.create({
             data: { email, passwordHash, name },
         });
-        const token = jsonwebtoken_1.default.sign({ userId: user.id }, (0, jwt_1.getJwtSecret)(), {
+        const token = jsonwebtoken_1.default.sign({ userId: user.id, tokenVersion: user.tokenVersion }, (0, jwt_1.getJwtSecret)(), {
             expiresIn: '7d',
         });
         res.status(201).json({ user: { id: user.id, email: user.email, name: user.name, language: user.language }, token });
@@ -59,7 +59,7 @@ const login = async (req, res) => {
             res.status(401).json({ error: 'Invalid credentials' });
             return;
         }
-        const token = jsonwebtoken_1.default.sign({ userId: user.id }, (0, jwt_1.getJwtSecret)(), {
+        const token = jsonwebtoken_1.default.sign({ userId: user.id, tokenVersion: user.tokenVersion }, (0, jwt_1.getJwtSecret)(), {
             expiresIn: '7d',
         });
         res.status(200).json({ user: { id: user.id, email: user.email, name: user.name, language: user.language }, token });
@@ -70,6 +70,25 @@ const login = async (req, res) => {
     }
 };
 exports.login = login;
+const logout = async (req, res) => {
+    try {
+        if (!req.userId) {
+            res.status(401).json({ error: 'Unauthorized' });
+            return;
+        }
+        await db_1.prisma.user.update({
+            where: { id: req.userId },
+            data: { tokenVersion: { increment: 1 } },
+            select: { tokenVersion: true },
+        });
+        res.json({ message: 'Logged out' });
+    }
+    catch (error) {
+        console.error('Logout Error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+};
+exports.logout = logout;
 const getMe = async (req, res) => {
     try {
         if (!req.userId) {

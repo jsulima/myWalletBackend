@@ -90,6 +90,44 @@ describe('budget analytics with Decimal amounts', () => {
     expect(point.transactionCount).toBe(2);
     expect(point.percentage).toBe(19);
   });
+
+  it('hides another user\'s category behind a 404', async () => {
+    const findBudgets = vi.fn();
+    vi.doMock('../src/utils/db', () => ({
+      prisma: {
+        category: {
+          findUnique: vi.fn().mockResolvedValue({ id: CATEGORY, name: 'Secret', userId: 'other', color: '#000' }),
+        },
+        budget: { findMany: findBudgets },
+      },
+    }));
+    const { getCategoryAnalytics } = await import('../src/controllers/budgetController');
+    const res = mockRes();
+
+    await getCategoryAnalytics({ userId: USER, params: { categoryId: CATEGORY } } as never, res as never);
+
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toEqual({ error: 'Category not found' });
+    expect(findBudgets).not.toHaveBeenCalled();
+  });
+
+  it('allows analytics for a shared system category', async () => {
+    vi.doMock('../src/utils/db', () => ({
+      prisma: {
+        category: {
+          findUnique: vi.fn().mockResolvedValue({ id: CATEGORY, name: 'Food', userId: null, color: '#fff' }),
+        },
+        budget: { findMany: vi.fn().mockResolvedValue([]) },
+      },
+    }));
+    const { getCategoryAnalytics } = await import('../src/controllers/budgetController');
+    const res = mockRes();
+
+    await getCategoryAnalytics({ userId: USER, params: { categoryId: CATEGORY } } as never, res as never);
+
+    expect(res.statusCode).toBe(200);
+    expect((res.body as { dataPoints: unknown[] }).dataPoints).toEqual([]);
+  });
 });
 
 describe('period analytics with Decimal amounts', () => {

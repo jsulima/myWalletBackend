@@ -20,9 +20,10 @@
 - `20260418171600_add_wallet_color` — колір гаманця;
 - `20260723120000_init_planned_expenses` — планові витрати;
 - `20261216120000_add_currency_rates` — таблиця `CurrencyRate` (курси валют);
-- `20261216150000_convert_money_to_decimal` — конвертація `DOUBLE` → `DECIMAL` (гроші/курси/відсоток).
+- `20261216150000_convert_money_to_decimal` — конвертація `DOUBLE` → `DECIMAL` (гроші/курси/відсоток);
+- `20261217100000_add_user_token_version` — `User.tokenVersion` для серверного logout.
 
-Станом на 16.12.2026 дві останні міграції ще **не застосовані локально** (`migrate status` показує pending) і не додані в git — коміт і деплой робить автор вручну. Черговість важлива: спочатку `add_currency_rates`, потім `convert_money_to_decimal` (друга міняє колонки щойно створеної таблиці).
+Станом на 17.12.2026 три останні міграції ще **не застосовані локально** (`migrate status` показує pending) і не додані в git — коміт і деплой робить автор вручну. Черговість важлива: `add_currency_rates` → `convert_money_to_decimal` (друга конвертує щойно створену колонку) → `add_user_token_version`. Після деплою попередніх двох треба застосувати й цю, бо middleware звіряє версію з колонкою.
 
 **Відомий локальний drift:** у локальній БД у `_prisma_migrations` є запис `20260411000000_add_credit_history_fields`, якого немає серед файлів репо. Структура при цьому збігається зі схемою (`prisma migrate diff` показував лише відсутню на той момент таблицю `CurrencyRate`). Не видаляй цей запис без потреби й не намагайся «виправити» історію міграцій на проді.
 
@@ -60,13 +61,14 @@
 - `JWT_SECRET` обов'язковий у всіх середовищах: `src/utils/jwt.ts:getJwtSecret()`, fail-fast при старті в `index.ts`. Жодних fallback-секретів більше не додавай — раніше різні значення в контролері й middleware робили всі токени невалідними.
 - Кожен чужий ідентифікатор у запиті (`walletId`, `categoryId`, `periodId`, `creditId`, `subscriptionId`) має перевірятися на `userId` **до** будь-якої зміни даних. Системні категорії з `userId === null` дозволені.
 - Кожен `catch` має віддати відповідь (порожній `else` у `payCredit` раніше «вішав» запит).
-- Токен лежить у `localStorage` (`mywallet_token`), logout тільки клієнтський; CORS і rate limiting — відомі борги.
+- Токен лежить у `localStorage` (`mywallet_token`), але logout тепер серверний: `POST /auth/logout` інкрементує `User.tokenVersion`, middleware звіряє версію з БД на кожен запит. Токени без `tokenVersion` (видані до міграції) вважаються версією `0` і лишаються валідними до logout.
+- CORS обмежено через `CORS_ORIGIN`, rate limiting додано 17.12 (див. context-лог); лишився in-memory характер лічильників.
 
 ### Фронтенд
 
 - API-база: `VITE_API_BASE` або `http://localhost:4000/api`; контракт — `myWallet/src/app/services/api.ts`.
 - Глобальний стан розділений на доменні контексти в `AppContext.tsx`; логін робить 12 паралельних запитів, кожна мутація підтягує 3–5 ендпоінтів. Не додавай новий стан у моноліт без потреби.
-- Тести: `npx vitest run` (3 файли / 15 тестів). На backend `npm test` — заглушка, використовуй тимчасові mock-скрипти або додавай справжні тести.
+- Тести: frontend `npx vitest run` (3 файли / 16 тестів); backend `npm test` (7 файлів / 42 тести, Prisma/HTTP мокуються, реальна БД не потрібна). `npm run test:watch` — watch-режим.
 
 ## 4. Практичний чек-лист перед здачею
 
@@ -108,7 +110,7 @@
 **2026-12-16 — `createBudget`**
 
 - `budgetController.ts`: create перевіряє власника `categoryId` (системні категорії з `userId === null` дозволені) і `periodId`; update перевіряє `periodId`, бо інакше PUT обходив новий захист.
-- Свідомо не чіпав `getCategoryAnalytics` — там перевіряється лише існування категорії, витікає хіба назва за відомим UUID (суми фільтруються по `req.userId`).
+- `getCategoryAnalytics` тоді лишався без перевірки власника (витікала назва за відомим UUID); виправлено 17.12 — див. context-лог нижче.
 
 **2026-12-16 — курси валют**
 
@@ -150,6 +152,38 @@
 - Усі backend-тести юнитні: Prisma/HTTP мокуються через `vi.doMock`, реальна БД не використовується.
 - Frontend: додано регресійний тест, що зміна категорії не підставляє Link і не перезаписує суму/опис (усього 3 файли / 16 тестів). У `src/test/setup.ts` додано pointer-capture polyfill для Radix, а в тестах TransactionsPage Radix Select замінено на native select — інакше jsdom не дає надійно емулювати вибір.
 - Перевірка: backend `npm test` — 25/25; frontend `npx vitest run` — 16/16. README обох репозиторіїв оновлені (команди й кількість тестів). Комітів і застосування міграцій не робив.
+
+**2026-12-17 — власність категорії в `getCategoryAnalytics`**
+
+- `budgetController.ts`: раніше перевірялось лише `!category`, тому за відомим UUID чужої категорії можна було отримати її назву. Тепер перевірка як у `createBudget`: `userId === req.userId` або системна категорія `userId === null`; інакше `404 { error: 'Category not found' }` — 404 не розрізняє «немає» і «чужа».
+- Суми й так фільтрувались по `req.userId`, але назва витікала; це був останній явний IDOR-шлях у переліку боргів.
+- Додано 2 тести в `analyticsAndJwt.test.ts`: чужа категорія → 404 і budget-запит не виконується; системна категорія → 200 з порожніми даними.
+- Перевірка: `npm run build`, `npm test` — 4 файли / 27 тестів. Frontend і БД не змінювались; коміт і деплой за автором.
+
+**2026-12-17 — CORS за allowlist**
+
+- `src/utils/cors.ts`: `CORS_ORIGIN` — список origin через кому (пробіли й кінцевий `/` нормалізуються); якщо змінної немає, лишається тільки `http://localhost:5173`. У `index.ts` замість `cors()` тепер `cors(getCorsOptions())` з явними методами й заголовками `Content-Type`/`Authorization`.
+- Прод-origin від автора: `https://app.mywallet.pp.ua`. У коді не хардкодимо його — треба задати `CORS_ORIGIN` у `.env`/Jenkins; в README додано приклад і попередження, що дефолт локальний.
+- Додано `tests/cors.test.ts`: дефолт, парсинг списку з trailing slash, зібрані options і реальний виклик middleware — ACAO виставляється тільки для дозволеного origin.
+- Перевірка: `npm run build`, `npm test` — 5 файлів / 31 тест. Наступний пункт списку — rate limiting.
+
+**2026-12-17 — rate limiting**
+
+- Нова залежність `express-rate-limit@7` і `src/utils/rateLimit.ts`: global 1000, auth 10, currency refresh 30, платіжні ендпоїнти 60 запитів / 15 хв на IP. Ліміти перекриваються env-змінними `RATE_LIMIT_*`; відповідь `429 { error: 'Too many requests, please try again later.' }`, стандартні `RateLimit-*` заголовки.
+- Застосовано: `POST /api/auth/register|login`, `POST /api/currency/refresh`, `POST /api/transactions`, `POST /api/transfers`, `POST /api/credits/:id/pay`, `POST /api/subscriptions/:id/pay`; глобальний ліміт — перед усіма роутами. `/me`, `/profile` і публічний `/currency/rates` не обмежені окремими лімітами.
+- `TRUST_PROXY=1` увімкає `app.set('trust proxy', 1)` — на деплої за Nginx/балансувальником це обов'язково, інакше лічильник працює за IP проксі. Без проксі залишати вимкненим.
+- Додано `tests/rateLimit.test.ts`: вичерпання кожного ліміту, незалежні IP, env-override, формат 429.
+- Залишковий борг: лічильники in-memory на процес; для кількох реплік треба спільний store (Redis). README оновлено (env і Known Limitations).
+- Перевірка: `npm run build`, `npm test` — 6 файлів / 35 тестів. Коміт і деплой за автором.
+
+**2026-12-17 — серверний logout через `tokenVersion`**
+
+- Схема: `User.tokenVersion Int @default(0)`; міграція `20261217100000_add_user_token_version` згенерована Prisma зі схеми-до/схеми-після — `ALTER TABLE User ADD COLUMN tokenVersion INTEGER NOT NULL DEFAULT 0`. Не застосовувалась, як і дві попередні.
+- `authController`: `register`/`login` підписують `{ userId, tokenVersion }`; новий `logout` (за `authenticate`) робить `increment: 1`. `authMiddleware` став async: після `jwt.verify` робить `findUnique` користувача й відхиляє 401, якщо версія не збігається або юзера немає. Токени без поля `tokenVersion` (видані до міграції) інтерпретуються як `0`, щоб не розлогинити всіх на деплої.
+- Вибір моделі свідомий: один logout закриває **всі** сесії користувача; per-device revocation потребувала б окремого store `jti`. Побічний ефект — один додатковий DB-запит на кожен авторизований запит.
+- Frontend: `authApi.logout()` викликається перед локальним очищенням; `clearToken()` у `finally`, тож навіть при помилці API юзер виходить з UI. `AuthContextType.logout` став `Promise<void>`, `Layout` чекає його перед навігацією.
+- Додано `tests/authTokenVersion.test.ts`: збіг версії, stale token, legacy token без версії, відсутній юзер, payload нового токена, increment на logout і 401 без юзера.
+- Перевірка: `npx prisma validate`, `npx prisma generate`, backend `npm run build` і `npm test` — 7 файлів / 42 тести; frontend `npx vitest run` — 16/16 і `npm run build` (dist перегенеровано). Коміт і деплой за автором.
 
 ## 6. Корисні шляхи
 

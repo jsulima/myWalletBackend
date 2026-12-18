@@ -22,10 +22,17 @@ import subscriptionRoutes from './routes/subscriptionRoutes';
 import plannedExpenseRoutes from './routes/plannedExpenseRoutes';
 import { getJwtSecret } from './utils/jwt';
 import { decimalsToNumbers } from './utils/decimal';
+import { getCorsOptions } from './utils/cors';
+import { globalLimiter } from './utils/rateLimit';
 
 // Middlewares
+// Behind a reverse proxy the client IP comes from X-Forwarded-For; enable only
+// when the proxy is trusted, otherwise the limit can be bypassed by spoofing it.
+if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+
 app.use(helmet());
-app.use(cors());
+app.use(cors(getCorsOptions()));
+app.use(globalLimiter);
 app.use(express.json());
 
 // Prisma Decimals serialize to strings by default; keep the API contract numeric.

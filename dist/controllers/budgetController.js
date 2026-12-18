@@ -142,9 +142,10 @@ exports.deleteBudget = deleteBudget;
 const getCategoryAnalytics = async (req, res) => {
     try {
         const categoryId = String(req.params.categoryId);
-        // Verify category exists and belongs to user's data
+        // A category UUID from another user must not be distinguishable from a
+        // missing one. System categories (userId === null) are shared.
         const category = await db_1.prisma.category.findUnique({ where: { id: categoryId } });
-        if (!category) {
+        if (!category || (category.userId !== null && category.userId !== req.userId)) {
             res.status(404).json({ error: 'Category not found' });
             return;
         }

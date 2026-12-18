@@ -7,7 +7,7 @@ Node.js / Express REST API for the myWallet personal finance application. TypeSc
 
 ## Features
 
-- 🔐 **JWT Authentication** — register, login, `/auth/me`, profile update; secret is mandatory, no fallback values.
+- 🔐 **JWT Authentication** — register, login, `/auth/me`, profile update and server-side logout; secret is mandatory, no fallback values. Tokens carry `tokenVersion`, which logout increments to invalidate earlier sessions.
 - 💼 **Wallets** — CRUD, ordering, USD summary across currencies; `CASH`/`CARD` types and colors.
 - 💸 **Transactions** — income/expense CRUD with automatic balance updates and reversal logic.
 - 🔁 **Transfers** — create/list transfers between wallets with an explicit exchange rate.
@@ -52,9 +52,15 @@ Node.js / Express REST API for the myWallet personal finance application. TypeSc
    DATABASE_URL="mysql://user:password@localhost:3306/mywallet"
    SHADOW_DATABASE_URL="mysql://user:password@localhost:3306/mywallet_shadow"
    JWT_SECRET="your_secure_secret_here"
+   CORS_ORIGIN="https://app.mywallet.pp.ua"
+   TRUST_PROXY=1
+   RATE_LIMIT_GLOBAL=1000
+   RATE_LIMIT_AUTH=10
+   RATE_LIMIT_REFRESH=30
+   RATE_LIMIT_PAYMENTS=60
    ```
 
-   `JWT_SECRET` is mandatory: the API exits at startup if it is missing. There is no backend `.env.example`; use the block above. Never commit `.env`.
+   `JWT_SECRET` is mandatory: the API exits at startup if it is missing. `CORS_ORIGIN` is a comma-separated allowlist; it defaults to `http://localhost:5173` for local development, so production must set it to `https://app.mywallet.pp.ua` (plus any other frontend domains). Rate-limit values are requests per 15 minutes; `TRUST_PROXY=1` is needed behind a reverse proxy so limits use the real client IP. There is no backend `.env.example`; use the block above. Never commit `.env`.
 
 3. **Prepare the database**
 
@@ -89,7 +95,7 @@ Node.js / Express REST API for the myWallet personal finance application. TypeSc
 
 ## API Endpoints
 
-All `/api/*` endpoints except `POST /auth/register`, `POST /auth/login` and `GET /currency/rates` require `Authorization: Bearer <token>`. Validation errors are returned as `400` with Zod issues; ownership violations are `403`.
+All `/api/*` endpoints except `POST /auth/register`, `POST /auth/login` and `GET /currency/rates` require `Authorization: Bearer <token>`. Validation errors are returned as `400` with Zod issues; ownership violations are `403`, or `404` where the resource must not be distinguishable from a missing one (e.g. `getCategoryAnalytics`).
 
 ### Auth
 
@@ -97,6 +103,7 @@ All `/api/*` endpoints except `POST /auth/register`, `POST /auth/login` and `GET
 |---|---|---|
 | POST | `/api/auth/register` | Register and receive a token |
 | POST | `/api/auth/login` | Login and receive a token |
+| POST | `/api/auth/logout` | Invalidate all existing tokens for the user (increments `tokenVersion`) |
 | GET | `/api/auth/me` | Current user |
 | PATCH | `/api/auth/profile` | Update profile (e.g. language) |
 
@@ -165,7 +172,7 @@ All `/api/*` endpoints except `POST /auth/register`, `POST /auth/login` and `GET
 
 ## Database
 
-Prisma models: `User`, `Wallet`, `Category`, `Transaction`, `Transfer`, `Budget`, `BudgetPeriod`, `SavingGoal`, `Credit`, `Subscription`, `PlannedExpense`, `CurrencyRate`. Monetary columns use `DECIMAL(18,2)`, rates `DECIMAL(18,8)`, interest rate `DECIMAL(5,2)`; `Prisma.Decimal` values are converted back to JSON numbers by a response middleware, so clients see plain numbers. Source of truth: [prisma/schema.prisma](prisma/schema.prisma); history: [prisma/migrations/](prisma/migrations/).
+Prisma models: `User`, `Wallet`, `Category`, `Transaction`, `Transfer`, `Budget`, `BudgetPeriod`, `SavingGoal`, `Credit`, `Subscription`, `PlannedExpense`, `CurrencyRate`. `User.tokenVersion` starts at `0` and is incremented on logout. Monetary columns use `DECIMAL(18,2)`, rates `DECIMAL(18,8)`, interest rate `DECIMAL(5,2)`; `Prisma.Decimal` values are converted back to JSON numbers by a response middleware, so clients see plain numbers. Source of truth: [prisma/schema.prisma](prisma/schema.prisma); history: [prisma/migrations/](prisma/migrations/).
 
 Deployment is via **Jenkins** using `prisma migrate deploy`; commits are made manually. `0_baseline` is intentionally gitignored — do not assume a fresh database during deployment. Before committing a schema change: `npx prisma validate`, `npx prisma migrate status`, `npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script`, then `npm run build`. Details in [ENGINEERING_NOTES.md](docs/ENGINEERING_NOTES.md).
 
@@ -191,9 +198,9 @@ myWalletBackend/
 ## Known Limitations
 
 - Decimal precision is enforced in the database; arithmetic in analytics/API responses still goes through JS numbers (`src/utils/decimal.ts`).
-- CORS is unrestricted and there is no rate limiting.
+- Rate-limit counters are in memory per process; with multiple backend replicas they need a shared store (e.g. Redis).
 - Backend tests are unit-level with mocked Prisma/HTTP (`tests/`); there is no integration suite against a real database yet.
-- JWT logout is client-side only; tokens remain valid until expiry.
+- Logout increments `tokenVersion`, so it invalidates every session of that user; there is no per-device/per-token revocation yet. The middleware performs a user lookup on every authenticated request to check the version.
 
 ## License
 
